@@ -1,4 +1,3 @@
-from time import timezone
 from rest_framework.views import Response
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.permissions import IsAuthenticatedOrReadOnly
@@ -18,19 +17,38 @@ class ProductViewSet(ModelViewSet):
 
     @action(detail=True, methods=["post"])
     def move(self, request, pk=None):
-        product = Product.objects.get(pk=pk)
-        warehouse_id = request.data["warehouse"]
-        warehouse = WareHouse.objects.get(id=warehouse_id)
-
+        warehouse_id = request.data.get("warehouse")
         if warehouse_id is None:
             return Response(
-                {"message": "Le champ warehouse est obligatoir"}, status=400
+                {"message": "Le champ warehouse est obligatoire"}, status=400
             )
+
+        try:
+            product = Product.objects.get(pk=pk)
+        except Product.DoesNotExist:
+            return Response({"message": "Produit introuvable"}, status=404)
+
+        try:
+            warehouse = WareHouse.objects.get(id=warehouse_id)
+        except WareHouse.DoesNotExist:
+            return Response({"message": "Magasin introuvable"}, status=404)
 
         if product.expiration_date < timezone.now().date():
             return Response(
+                {"message": "Le déplacement ne peut pas s'effectuer car le produit est périmé"},
+                status=400,
+            )
+
+        total_in_warehouse = (
+            Product.objects.filter(warehouse=warehouse)
+            .exclude(pk=product.pk)
+            .count()
+        )
+        if hasattr(warehouse, "capacity") and total_in_warehouse >= warehouse.capacity:
+            return Response(
                 {
-                    "message": "Le déplacement ne pourra pas s'effecter car la date est expirer"
+                    "message": f"Capacité du magasin '{warehouse}' atteinte "
+                               f"({total_in_warehouse}/{warehouse.capacity})"
                 },
                 status=400,
             )
@@ -38,4 +56,4 @@ class ProductViewSet(ModelViewSet):
         product.warehouse = warehouse
         product.save()
 
-        return Response({"message": "Produit déplacé"})
+        return Response({"message": "Produit déplacé avec succès"})
