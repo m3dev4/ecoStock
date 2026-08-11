@@ -14,6 +14,14 @@ class WareHouseViewSet(ModelViewSet):
     @action(detail=True, methods=["get"])
     def audit(self, request, pk=None):
         warehouse = WareHouse.objects.get(pk=pk)
-        total_products = warehouse.products.count()
+        products = warehouse.products.all()
+        from produits.serializers import ProductSerializer
+        serializer = ProductSerializer(products, many=True)
 
-        return Response(data={"total produis:": total_products}, status=200)
+        return Response(
+            data={
+                "warehouse": warehouse.name,
+                "products": serializer.data
+            },
+            status=200
+        )
